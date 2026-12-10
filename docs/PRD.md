@@ -2,7 +2,7 @@
 
 **TL;DR:** Build a lightweight incident tracker on top of ServiceNow that gives a product team (PO, PM and Tech sub-groups) one view of every incident assigned to them or raised by them, ranked by how close each one is to breaching its SLA, plus a weekly digest email so nothing breaches silently.
 
-Clickable prototype with sample data: see the live link in the [README](../README.md).
+Clickable prototype with sample data: [itsm-incident-tracker.vercel.app](https://itsm-incident-tracker.vercel.app/).
 
 ## Overview
 

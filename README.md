@@ -2,7 +2,7 @@
 
 A product spec and clickable prototype for a ServiceNow incident tracker. It gives a product team split into **P.O, P.M and Tech** sub-groups one place to see every incident assigned to them or raised by them, **ranked by how close each one is to breaching its SLA**.
 
-**Live prototype:** _add your Vercel URL here_  ·  **Full PRD:** [docs/PRD.md](docs/PRD.md)
+**Live prototype:** [itsm-incident-tracker.vercel.app](https://itsm-incident-tracker.vercel.app/)  ·  **Full PRD:** [docs/PRD.md](docs/PRD.md)
 
 ![Dashboard, overall view](docs/images/dashboard-overall.png)
 
