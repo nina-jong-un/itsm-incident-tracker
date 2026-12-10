@@ -25,7 +25,8 @@ button,select,input{font:inherit;color:inherit}
 .band{background:var(--sky);color:var(--skyink);padding:18px 0 22px}
 .top{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
 .brand h1{font-size:clamp(24px,3vw,32px);line-height:1.05}
-.brand p{margin:2px 0 0;font-size:13px;opacity:.85}
+.brand p{margin:2px 0 0;font-size:13px;opacity:.85}.brand p a{color:inherit}
+.src{display:inline-block;font-weight:600;font-size:12px;padding:1px 8px;border-radius:20px;margin-right:6px;background:var(--bg);color:var(--ink)}.src.live::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#1f9d55;margin-right:5px;vertical-align:1px}
 .views{display:flex;gap:4px;background:color-mix(in srgb,var(--skyink) 12%,transparent);padding:4px;border-radius:10px}
 .views a{padding:8px 14px;border-radius:7px;text-decoration:none;color:inherit;font-weight:600;font-size:14px}
 .views a.on{background:var(--bg);color:var(--ink)}
@@ -115,7 +116,7 @@ tr.me td{background:color-mix(in srgb,var(--ok) 10%,transparent);font-weight:500
 <header class="band">
   <div class="wrap">
     <div class="top">
-      <div class="brand"><h1>Incident tracker</h1><p>Product &amp; Engineering · ServiceNow incidents · data as of Thu 10 Dec 2026, 09:00</p></div>
+      <div class="brand"><h1>Incident tracker</h1><p id="asof">Product &amp; Engineering · ServiceNow incidents</p></div>
       <nav class="views" aria-label="Views"><a href="#overall" id="vDash">Dashboard</a><a href="#digest" id="vDigest">Weekly digest</a></nav>
     </div>
     <div id="dashCtrl">
@@ -139,11 +140,11 @@ tr.me td{background:color-mix(in srgb,var(--ok) 10%,transparent);font-weight:500
     <div class="qhead"><div><h2>Queue, next breach first</h2><span class="dim" id="qcount"></span></div>
       <div class="filters"><input id="q" type="search" placeholder="Search number or text" aria-label="Search"><select id="who" aria-label="Person"></select><div class="chips" id="chips"></div></div></div>
     <div class="scroll"><table class="stack"><thead><tr id="th"></tr></thead><tbody id="tb"></tbody></table></div>
-    <p class="note">Sample data for a fictional team. Click a row to see its ServiceNow fields. Created-by-us counts anyone in the team roster as caller_id or opened_by.</p>
+    <p class="note" id="note">Sample data for a fictional team. Click a row to see its ServiceNow fields. Created-by-us counts anyone in the team roster as caller_id or opened_by.</p>
   </section>
 </main>
 <main class="wrap" id="digest" hidden>
-  <div class="pv"><label for="rcpt"><b>Preview as</b></label><select id="rcpt"></select><span class="dim">Next send: Mon 14 Dec 2026, 08:00 to every team member</span></div>
+  <div class="pv"><label for="rcpt"><b>Preview as</b></label><select id="rcpt"></select><span class="dim" id="nextSend">Next send: Mon 14 Dec 2026, 08:00 to every team member</span></div>
   <article class="mail">
     <div class="mhead"><div><b>From</b>Incident tracker &lt;itsm-tracker@example.com&gt;</div><div><b>To</b><span id="mTo"></span></div><div><b>Subject</b><strong id="mSub"></strong></div></div>
     <div class="mbody" id="mBody"></div>
@@ -152,12 +153,13 @@ tr.me td{background:color-mix(in srgb,var(--ok) 10%,transparent);font-weight:500
 <aside class="drawer" id="drawer" aria-label="Incident detail"></aside>
 <script>
 {
-const NOW=new Date(2026,11,10,9,0);
+let NOW=new Date(2026,11,10,9,0);
 let seed=20261210;const r=()=>(seed=seed*16807%2147483647)/2147483647;const pick=a=>a[Math.floor(r()*a.length)];
 const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const G={po:{k:'po',label:'P.O',ag:'PRD-PO-Support',m:['Omar Haddad','Aisha Verma','Tom Becker']},pm:{k:'pm',label:'P.M',ag:'PRD-PM-Support',m:['Priya Nair','Jonas Weber','Mei Lin']},tech:{k:'tech',label:'Tech',ag:'PRD-TECH-L2',m:['Lena Fischer','Dev Patel','Carlos Ruiz','Sana Iqbal','Ravi Menon','Hannah Cole']}};
-const KEYS=['po','pm','tech'];const groupOf={};KEYS.forEach(k=>G[k].m.forEach(n=>groupOf[n]=k));
-const ROSTER=KEYS.flatMap(k=>G[k].m);
+const KEYS=['po','pm','tech'];let groupOf={},ROSTER=[],EMAIL={};
+function setRoster(){groupOf={};KEYS.forEach(k=>G[k].m.forEach(n=>{if(!groupOf[n])groupOf[n]=k}));ROSTER=[...new Set(KEYS.flatMap(k=>G[k].m))];}
+setRoster();
 const CALLERS=['Maria Santos','James Okafor','Elif Yilmaz','Noah Schmidt','Grace Kim','Arjun Rao','Chloe Martin','Ben Adeyemi','Sofia Rossi','Liam Murphy','Yuki Tanaka','Fatima Zahra'];
 const AGENTS=['Service Desk Bot','Kevin Doyle (Service Desk)','Ana Lopez (Service Desk)'];
 const DESC={po:['Checkout promo code rejected for EU customers','Access request stuck: supplier portal role','Order history missing for migrated accounts','Wrong VAT shown on invoice PDF','Loyalty points not credited after return','Catalogue shows retired SKUs','Customer cannot update delivery address','Bulk upload template rejects valid CSV','Refund status hidden from support agents','Search fails for accented customer names','Duplicate emails on order dispatch','Subscription renewal date off by one day','Gift card balance not displayed','Store locator lists closed stores'],
@@ -166,7 +168,7 @@ tech:['Payment API 502 errors spike','Order service latency above 2s','Nightly i
 const ELSE=[['Network Ops','VPN drops for product team in Pune office'],['IAM','Jira admin role not provisioned for new PO'],['Service Desk','Laptop replacement for new engineer'],['Database Ops','Read replica request for analytics'],['Cloud Platform','Staging cluster autoscaling not working'],['Security Ops','Suspicious email reported by PM team'],['SAP Basis','Invoice posting to SAP failing'],['Data Platform','Snowflake warehouse suspended unexpectedly'],['Network Ops','Firewall rule for partner webhook IPs'],['IAM','MFA reset for contractor account'],['Cloud Platform','GPU node quota increase'],['Facilities IT','Meeting room display not working'],['Data Platform','Airflow DAG for orders backfill failing'],['Security Ops','Pen test finding: open storage bucket'],['Service Desk','Outlook calendar sync issue'],['Database Ops','Slow queries on orders DB after patch']];
 const EXT=['Rahul Gupta','Sarah Neumann','Ivan Petrov','Olivia Brown','',''];
 const DUR={1:4,2:24,3:120,4:240};const PNAME={1:'1 - Critical',2:'2 - High',3:'3 - Moderate',4:'4 - Low'};
-const INC=[];let nseq=13184;
+let INC=[];let nseq=13184;
 function add(o){const dur=DUR[o.p];let frac=o.frac,paused=o.state==='On Hold';const hasSla=!(o.p===4&&r()<.15);const left=hasSla?dur*(1-frac):null;let ageH=dur*Math.min(frac,1.6)+(paused?24+r()*200:0)+(o.extra||0);
 nseq+=3+Math.floor(r()*9);const opened=new Date(NOW-ageH*36e5);
 INC.push({...o,num:'INC00'+nseq,dur,sla:hasSla?`P${o.p} resolution ${dur<24?dur+'h':dur/24+'d'}`:null,left,paused,opened,ageH,end:hasSla?new Date(+NOW+left*36e5):null,pct:hasSla?Math.round(frac*100):null});}
@@ -178,14 +180,54 @@ ELSE.forEach(([ag,d])=>{const op=pick(ROSTER);const st=r();add({desc:d,p:r()<.15
 const STATUS=i=>i.left===null?'none':i.left<0?'breached':i.paused?'paused':i.left<.25*i.dur?'risk':'ok';
 const SNAME={breached:'Breached',risk:'At risk',ok:'On track',paused:'Paused',none:'No SLA'};
 const SCOL={breached:'var(--br)',risk:'var(--rk)',ok:'var(--ok)',paused:'var(--pz)',none:'var(--line)'};
-const WEEKS=['19 Oct','26 Oct','2 Nov','9 Nov','16 Nov','23 Nov','30 Nov','7 Dec'];
-const TR={a:{},c:{}};KEYS.forEach((k,j)=>{const b=[6,4,14][j];TR.a[k]={o:WEEKS.map((_,i)=>Math.round(b*(.8+r()*.5)+i*.25*(j===2))),r:WEEKS.map(()=>Math.round(b*(.75+r()*.45)))};const c=[3,2,3][j];TR.c[k]={o:WEEKS.map(()=>Math.round(c*(.6+r()*.8))),r:WEEKS.map(()=>Math.round(c*(.4+r()*.7)))};});
-const COMP={a:{po:91,pm:95,tech:83,overall:87},c:{po:76,pm:81,tech:72,overall:75}};
+let WEEKS=['19 Oct','26 Oct','2 Nov','9 Nov','16 Nov','23 Nov','30 Nov','7 Dec'];
+let TR={a:{},c:{}};KEYS.forEach((k,j)=>{const b=[6,4,14][j];TR.a[k]={o:WEEKS.map((_,i)=>Math.round(b*(.8+r()*.5)+i*.25*(j===2))),r:WEEKS.map(()=>Math.round(b*(.75+r()*.45)))};const c=[3,2,3][j];TR.c[k]={o:WEEKS.map(()=>Math.round(c*(.6+r()*.8))),r:WEEKS.map(()=>Math.round(c*(.4+r()*.7)))};});
+let COMP={a:{po:91,pm:95,tech:83,overall:87},c:{po:76,pm:81,tech:72,overall:75}};
+const pctTxt=v=>v==null?'n/a':v+'%';
 const fmtD=d=>d.toLocaleDateString('en-GB',{day:'numeric',month:'short'})+', '+d.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
-const span=h=>{const a=Math.abs(h);if(a<1)return Math.round(a*60)+'m';if(a<48){const hh=Math.floor(a),mm=Math.round((a-hh)*60);return hh+'h'+(mm?' '+mm+'m':'')}const dd=Math.floor(a/24),hh=Math.round(a%24);return dd+'d'+(hh?' '+hh+'h':'')};
+const span=h=>{const m=Math.round(Math.abs(h)*60);if(m<60)return m+'m';if(m<2880){const hh=Math.floor(m/60),mm=m%60;return hh+'h'+(mm?' '+mm+'m':'')}const th=Math.round(m/60),dd=Math.floor(th/24),hh=th%24;return dd+'d'+(hh?' '+hh+'h':'')};
 const leftTxt=i=>i.left===null?'No SLA':i.left<0?'Breached '+span(i.left)+' ago':span(i.left)+(i.paused?' (paused)':' left');
 const S={tab:'overall',scope:'a',q:'',who:'',st:'all',sort:'sla',dir:1};
 const $=id=>document.getElementById(id);
+// ---- Live data from ServiceNow, through the /api/incidents serverless function ----
+let LIVE=null;
+function nextMonday(){const d=new Date(NOW);d.setHours(8,0,0,0);d.setDate(d.getDate()+((8-d.getDay())%7||7));return d;}
+async function fetchLive(){
+  // Opened as a local file, or asked for sample data: don't call the API.
+  if(location.protocol==='file:'||new URLSearchParams(location.search).get('data')==='sample')return {skip:true};
+  const ac=new AbortController();const t=setTimeout(()=>ac.abort(),10000);
+  try{const r=await fetch('/api/incidents',{signal:ac.signal,headers:{Accept:'application/json'}});const j=await r.json().catch(()=>null);
+    if(r.ok&&j&&j.incidents)return {data:j};
+    return {error:j&&j.error||'http_'+r.status,message:j&&j.message||('The live data service answered '+r.status+'.')};}
+  catch(e){return {error:'network',message:e.name==='AbortError'?'ServiceNow took too long to answer.':'Could not reach the live data service.'};}
+  finally{clearTimeout(t);}
+}
+function useLive(j){
+  LIVE=j;NOW=new Date(j.fetchedAt);
+  KEYS.forEach(k=>{G[k].ag=j.groups[k].name;G[k].m=j.groups[k].members.map(m=>m.name);j.groups[k].members.forEach(m=>{if(m.email)EMAIL[m.name]=m.email})});
+  setRoster();fillRcpt();
+  INC=j.incidents.map(i=>({...i,opened:new Date(i.opened),end:i.end?new Date(i.end):null}));
+  // Weekly buckets, Monday to Sunday, for the last 8 weeks including this one.
+  const wk=new Date(NOW);wk.setHours(0,0,0,0);wk.setDate(wk.getDate()-((wk.getDay()+6)%7));const W0=+wk-7*864e5*7;
+  WEEKS=[...Array(8)].map((_,i)=>new Date(W0+i*7*864e5).toLocaleDateString('en-GB',{day:'numeric',month:'short'}));
+  const bucket=iso=>{if(!iso)return -1;const n=Math.floor((new Date(iso)-W0)/(7*864e5));return n>=0&&n<8?n:-1};
+  TR={a:{},c:{}};COMP={a:{},c:{}};
+  ['a','c'].forEach(sc=>{const f=sc==='a'?'grp':'cg';
+    KEYS.forEach(k=>{const o=Array(8).fill(0),r=Array(8).fill(0);j.history.filter(h=>h[f]===k).forEach(h=>{const a=bucket(h.opened),b=bucket(h.resolved);if(a>=0)o[a]++;if(b>=0)r[b]++});TR[sc][k]={o,r}});
+    const pc=L=>L.length?Math.round(100*L.filter(x=>x.met).length/L.length):null;
+    KEYS.forEach(k=>COMP[sc][k]=pc(j.compliance.filter(x=>x[f]===k)));COMP[sc].overall=pc(j.compliance.filter(x=>x[f]));});
+}
+function showSource(res){
+  const when=fmtD(NOW);
+  if(LIVE){const host=LIVE.instanceUrl.replace('https://','');
+    $('asof').innerHTML=`<span class="src live">Live</span>ServiceNow ${esc(host)} · as of ${esc(when)} · <a href="?data=sample${location.hash}">view sample data</a>`;
+    $('note').textContent='Live data from the connected ServiceNow instance, refreshed every 5 minutes. Click a row to see its ServiceNow fields. Created-by-us counts anyone in the team roster as caller_id or opened_by.'+(LIVE.warnings.length?' Note: '+LIVE.warnings.join(' '):'');}
+  else{const why=res.error&&res.error!=='not_configured'?` · live data unavailable: ${esc(res.message)}`:'';
+    const back=res.skip&&location.protocol!=='file:'?` · <a href="${location.pathname}${location.hash}">try live data</a>`:'';
+    $('asof').innerHTML=`<span class="src">Sample data</span>Product &amp; Engineering · as of ${esc(when)}${why}${back}`;}
+  $('nextSend').textContent=`Next send: ${nextMonday().toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric'})}, 08:00 to every team member`;
+}
+async function boot(){$('asof').textContent='Loading incidents…';const res=await fetchLive();if(res.data)useLive(res.data);showSource(res);route();}
 const scoped=()=>INC.filter(i=>S.scope==='a'?(i.grp&&(S.tab==='overall'||i.grp===S.tab)):(i.cg&&(S.tab==='overall'||i.cg===S.tab)));
 const slaKey=i=>i.left===null?1e9:i.left;
 function tabs(){const n=k=>INC.filter(i=>S.scope==='a'?(i.grp&&(k==='overall'||i.grp===k)):(i.cg&&(k==='overall'||i.cg===k))).length;
@@ -194,12 +236,12 @@ function kpis(L){const br=L.filter(i=>STATUS(i)==='breached').length,d24=L.filte
 const keys=S.tab==='overall'?KEYS:[S.tab];const o=keys.reduce((s,k)=>s+TR[S.scope][k].o[7],0),rs=keys.reduce((s,k)=>s+TR[S.scope][k].r[7],0);
 const where=S.tab==='overall'?'across P.O, P.M and Tech':'in '+G[S.tab].label;
 $('find').textContent=br||d24?`${br} incident${br===1?' has':'s have'} breached and ${d24} more breach${d24===1?'es':''} within 24 hours ${where}`:`No incidents at risk ${where} right now`;
-$('kpis').innerHTML=[['',L.length,`Open · ${o} opened, ${rs} resolved this week`],['br',br,'Breached SLA'],['rk',d24,'Breach within 24h'],[una?'rk':'',una,'Unassigned (assigned_to empty)'],['',COMP[S.scope][S.tab]+'%','SLA met, last 30 days']].map(([c,v,t])=>`<div class="kpi ${c}"><b>${v}</b><span>${t}</span></div>`).join('');}
+$('kpis').innerHTML=[['',L.length,`Open · ${o} opened, ${rs} resolved this week`],['br',br,'Breached SLA'],['rk',d24,'Breach within 24h'],[una?'rk':'',una,'Unassigned (assigned_to empty)'],['',pctTxt(COMP[S.scope][S.tab]),'SLA met, last 30 days']].map(([c,v,t])=>`<div class="kpi ${c}"><b>${v}</b><span>${t}</span></div>`).join('');}
 function health(L){const c={breached:0,risk:0,ok:0,paused:0,none:0};L.forEach(i=>c[STATUS(i)]++);const t=L.length||1;
 $('health').innerHTML=Object.keys(c).filter(k=>c[k]).map(k=>`<div style="flex:${c[k]};background:${SCOL[k]}${k==='none'?';color:var(--mut)':''}" title="${SNAME[k]}: ${c[k]}">${c[k]/t>.08?c[k]:''}</div>`).join('')||'<div style="flex:1;background:var(--panel);color:var(--mut)">No open incidents</div>';
 $('hl').innerHTML=Object.keys(c).map(k=>`<div><b style="color:${k==='none'?'var(--mut)':SCOL[k]}">${c[k]}</b>${SNAME[k]}</div>`).join('');}
 function load(L){let rows;if(S.tab==='overall'){$('loadT').textContent='Open incidents by sub-group';rows=KEYS.map(k=>[G[k].label,L.filter(i=>(S.scope==='a'?i.grp:i.cg)===k)]);}
-else if(S.scope==='a'){$('loadT').textContent='Open incidents by assignee';rows=[...G[S.tab].m,''].map(n=>[n||'Unassigned',L.filter(i=>i.to===n)]).filter(x=>x[1].length);}
+else if(S.scope==='a'){$('loadT').textContent='Open incidents by assignee';rows=[...new Set([...G[S.tab].m,...L.map(i=>i.to).filter(Boolean)]),''].map(n=>[n||'Unassigned',L.filter(i=>i.to===n)]).filter(x=>x[1].length);}
 else{$('loadT').textContent='Open incidents by owning group';const ags=[...new Set(L.map(i=>i.ag))];rows=ags.map(a=>[a,L.filter(i=>i.ag===a)]).sort((a,b)=>b[1].length-a[1].length);}
 const mx=Math.max(1,...rows.map(x=>x[1].length));
 $('load').innerHTML=rows.map(([l,a])=>`<div class="row"><span class="lab" title="${esc(l)}">${esc(l)}</span><div class="stackbar" style="width:${a.length/mx*100}%;background:none">${[1,2,3,4].map(p=>{const n=a.filter(i=>i.p===p).length;return n?`<i style="flex:${n};background:var(--p${p})" title="P${p}: ${n}"></i>`:''}).join('')}</div><span class="n">${a.length}</span></div>`).join('')||'<div class="empty">Nothing open</div>';}
@@ -224,14 +266,14 @@ function render(){const L=scoped();tabs();kpis(L);health(L);load(L);age(L);drawT
 function drawer(n){const i=INC.find(x=>x.num===n);if(!i)return;const st=STATUS(i);
 const f=[['number',i.num],['priority',PNAME[i.p]],['state',i.state],['assignment_group',i.ag],['assigned_to',i.to||'(empty)'],['caller_id',i.caller],['opened_by',i.by],['opened_at',fmtD(i.opened)]];
 const s=i.sla?[['sla',i.sla],['stage',i.paused?'paused':'in_progress'],['planned_end_time',fmtD(i.end)],['percentage',i.pct+'%'],['has_breached',String(i.left<0)]]:[['sla','No active SLA']];
-$('drawer').innerHTML=`<button class="x" id="dx" aria-label="Close">×</button><span class="dim">incident</span><h3>${esc(i.desc)}</h3><div class="sla ${st}" style="font-size:18px;margin-bottom:16px">${leftTxt(i)}</div><dl>${f.map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl><p class="dim" style="margin:18px 0 6px">task_sla</p><dl>${s.map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl><a class="btn" href="https://example.service-now.com/incident.do?sysparm_query=number=${i.num}" target="_blank" rel="noopener">Open in ServiceNow</a><p class="dim">Link points to a sample instance.</p>`;
+$('drawer').innerHTML=`<button class="x" id="dx" aria-label="Close">×</button><span class="dim">incident</span><h3>${esc(i.desc)}</h3><div class="sla ${st}" style="font-size:18px;margin-bottom:16px">${leftTxt(i)}</div><dl>${f.map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl><p class="dim" style="margin:18px 0 6px">task_sla</p><dl>${s.map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl><a class="btn" href="${LIVE?`${LIVE.instanceUrl}/incident.do?sys_id=${encodeURIComponent(i.sysId)}`:`https://example.service-now.com/incident.do?sysparm_query=number=${i.num}`}" target="_blank" rel="noopener">Open in ServiceNow</a><p class="dim">${LIVE?"Opens the record in the connected instance.":"Link points to a sample instance."}</p>`;
 $('drawer').classList.add('open');$('dx').onclick=()=>$('drawer').classList.remove('open');$('dx').focus();}
 function digest(){const who=$('rcpt').value;const L=INC.filter(i=>i.grp).sort((a,b)=>slaKey(a)-slaKey(b)||a.p-b.p);
 const br=L.filter(i=>STATUS(i)==='breached').length,wk=L.filter(i=>i.left!==null&&i.left>=0&&i.left<168).length;
-$('mTo').textContent=`${who} <${who.toLowerCase().replace(/ /g,'.')}@example.com> (one email per team member)`;
-$('mSub').textContent=`[Incident digest] ${L.length} open · ${br} breached · ${wk} breach this week · week of 14 Dec`;
+$('mTo').textContent=`${who} <${EMAIL[who]||who.toLowerCase().replace(/ /g,'.')+'@example.com'}> (one email per team member)`;
+$('mSub').textContent=`[Incident digest] ${L.length} open · ${br} breached · ${wk} breach this week · week of ${nextMonday().toLocaleDateString('en-GB',{day:'numeric',month:'short'})}`;
 const mine=L.filter(i=>i.to===who);const ext=INC.filter(i=>i.cg&&!i.grp).sort((a,b)=>b.ageH-a.ageH).slice(0,10);
-const sum=KEYS.map(k=>{const a=L.filter(i=>i.grp===k);return `<tr><td>${G[k].label}</td><td>${a.length}</td><td>${a.filter(i=>STATUS(i)==='breached').length}</td><td>${a.filter(i=>i.left!==null&&i.left>=0&&i.left<168).length}</td><td>${COMP.a[k]}%</td></tr>`}).join('');
+const sum=KEYS.map(k=>{const a=L.filter(i=>i.grp===k);return `<tr><td>${G[k].label}</td><td>${a.length}</td><td>${a.filter(i=>STATUS(i)==='breached').length}</td><td>${a.filter(i=>i.left!==null&&i.left>=0&&i.left<168).length}</td><td>${pctTxt(COMP.a[k])}</td></tr>`}).join('');
 const row=i=>`<tr class="${i.to===who?'me':''}"><td data-l="Number" class="num">${i.num}</td><td data-l="Description">${esc(i.desc)}</td><td data-l="Priority"><span class="pri pri${i.p}">P${i.p}</span></td><td data-l="Group">${G[i.grp].label}</td><td data-l="Assigned to">${i.to?esc(i.to):'<span class="una">Unassigned</span>'}</td><td data-l="Caller">${esc(i.caller)}</td><td data-l="SLA left" class="sla ${STATUS(i)}">${leftTxt(i)}</td></tr>`;
 $('mBody').innerHTML=`<h2>Good morning, ${esc(who.split(' ')[0])}</h2><p>The team has <b>${L.length}</b> unresolved incidents. <b style="color:var(--br)">${br}</b> have breached their SLA and <b>${wk}</b> more breach this week. The list below is ordered by SLA time left, so start at the top.</p>
 ${mine.length?`<div class="yours"><b>Yours (${mine.length}):</b> ${mine.slice(0,4).map(i=>`${i.num} · ${esc(leftTxt(i))}`).join('; ')}${mine.length>4?'; and '+(mine.length-4)+' more, highlighted below':''}</div>`:`<div class="yours">Nothing is assigned to you this week.</div>`}
@@ -239,7 +281,7 @@ ${mine.length?`<div class="yours"><b>Yours (${mine.length}):</b> ${mine.slice(0,
 <h4>Unresolved incidents, by SLA time left</h4><div class="scroll"><table class="mtable stack"><thead><tr><th>Number</th><th>Short description</th><th>Pri</th><th>Group</th><th>Assigned to</th><th>Caller</th><th>SLA left</th></tr></thead><tbody>${L.map(row).join('')}</tbody></table></div>
 <h4>Raised by us, owned by other teams (oldest 10)</h4><div class="scroll"><table class="mtable stack"><thead><tr><th>Number</th><th>Short description</th><th>Owner group</th><th>Raised by</th><th>Age</th></tr></thead><tbody>${ext.map(i=>`<tr><td data-l="Number" class="num">${i.num}</td><td data-l="Description">${esc(i.desc)}</td><td data-l="Owner">${esc(i.ag)}</td><td data-l="Raised by">${esc(i.by)}</td><td data-l="Age" style="white-space:nowrap">${span(i.ageH)}</td></tr>`).join('')}</tbody></table></div>
 <p class="dim" style="margin-top:20px">Open the <a href="#overall">incident tracker</a> for charts and filters. Sent every Monday at 08:00. Manage digest preferences.</p>`;}
-$('rcpt').innerHTML=ROSTER.map(n=>`<option ${n==='Dev Patel'?'selected':''}>${n}</option>`).join('');
+const fillRcpt=()=>{$('rcpt').innerHTML=ROSTER.map(n=>`<option ${n==='Dev Patel'?'selected':''}>${esc(n)}</option>`).join('')};fillRcpt();
 $('rcpt').onchange=digest;
 function route(){const h=location.hash.slice(1);const dg=h==='digest';$('dash').hidden=dg;$('digest').hidden=!dg;$('dashCtrl').hidden=dg;$('vDash').className=dg?'':'on';$('vDigest').className=dg?'on':'';
 if(dg){digest();return}S.tab=['po','pm','tech'].includes(h)?h:'overall';$('vDash').href='#'+S.tab;render();}
@@ -253,7 +295,7 @@ $('th').onclick=e=>{const t=e.target.closest('th');if(!t)return;const k=t.datase
 $('tb').onclick=e=>{const t=e.target.closest('tr[data-n]');if(t)drawer(t.dataset.n)};
 $('tb').onkeydown=e=>{const t=e.target.closest('tr[data-n]');if(t&&e.key==='Enter')drawer(t.dataset.n)};
 document.addEventListener('keydown',e=>{if(e.key==='Escape')$('drawer').classList.remove('open')});
-route();
+boot();
 }
 </script>
 </body>

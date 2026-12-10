@@ -2,7 +2,7 @@
 
 A step-by-step walkthrough of how this project went from an idea to a live link. It's written so you can redo it yourself and explain it in an interview.
 
-The short version: **PRD first, then a single-file HTML prototype with generated sample data, then GitHub for the code and Vercel for hosting.**
+The short version: **PRD first, then a single-file HTML prototype with generated sample data, then GitHub for the code and Vercel for hosting, then a serverless function that feeds it live data from a ServiceNow developer instance.**
 
 ---
 
@@ -138,6 +138,72 @@ Change the repo's visibility to Public in GitHub settings so recruiters can read
 
 ---
 
+## Part 4: Connecting real ServiceNow data
+
+The prototype answered "what should it show?". This part answers the interview question "does it actually work?". The full setup steps are in [SERVICENOW_SETUP.md](SERVICENOW_SETUP.md). This section explains the decisions.
+
+### Step 1: Get a real instance for free
+
+ServiceNow gives every developer a free **Personal Developer Instance (PDI)**: a full ServiceNow with admin rights. It's the same platform customers run, so the Table API, ACLs and SLA engine behave like production.
+
+### Step 2: Fill it with believable data, inside ServiceNow
+
+[`servicenow/seed-pdi.js`](../servicenow/seed-pdi.js) is a **background script**: server-side JavaScript you paste into *System Definition > Scripts - Background*. It uses **GlideRecord**, ServiceNow's API for reading and writing tables, which is the first thing any ServiceNow developer learns.
+
+- It creates the 3 assignment groups, the 12-person roster (`sys_user_grmember`), callers and "other teams".
+- It creates **4 SLA definitions** (`contract_sla`), P1 4h to P4 10d, with **Retroactive start = Opened**. Without that, every SLA clock would start at the moment the script ran, and nothing would be breached. With it, an incident backdated to 3 days ago gets a clock that started 3 days ago, so the SLA engine itself works out which ones are breached or at risk.
+- Open incidents are inserted **with business rules on**, so ServiceNow calculates priority from impact and urgency and attaches the SLA, exactly as for a real ticket.
+- Resolved history is inserted **with business rules off** (`setWorkflow(false)`), because otherwise ServiceNow would stamp `resolved_at` with today's date. Each gets a completed `task_sla`, as the engine would have created at the time.
+- It tags everything with `correlation_id` so it can clean up after itself on a re-run.
+- It creates the **integration user** with `itil` + `snc_read_only` and "web service access only": the least privilege the tracker needs.
+
+**Interview line:** *"I let the platform do the work: the SLA engine computes the breach state from retroactive SLA definitions, instead of me faking breach flags."*
+
+### Step 3: Keep the password off the browser with a serverless function
+
+A static page can't hold a password: anyone can read it with View source. So the page calls its own URL, `/api/incidents`, and **Vercel runs [`api/incidents.js`](../api/incidents.js) on its servers**. Any file in an `api/` folder becomes a URL like this, with no server to manage. That's what "serverless" means.
+
+The function reads `SN_INSTANCE`, `SN_USER` and `SN_PASSWORD` from **environment variables** set in the Vercel dashboard, never in the repo.
+
+### Step 4: Query the Table API
+
+The logic is in [`api/_servicenow.js`](../api/_servicenow.js) (the underscore stops Vercel from turning it into a URL). Every call is `GET https://<instance>.service-now.com/api/now/table/<table>` with an **encoded query** in `sysparm_query`:
+
+| Call | Encoded query (simplified) |
+| --- | --- |
+| The 3 groups | `nameINPRD-PO-Support,PRD-PM-Support,PRD-TECH-L2` |
+| The roster | `groupIN<group ids>^user.active=true` |
+| Open incidents, assigned to us **or** created by us | `active=true^assignment_groupIN<ids>` `^NQ` `active=true^caller_idIN<roster>` `^NQ` `...opened_byIN<roster>` |
+| 8 weeks of history | `opened_at>=javascript:gs.daysAgoStart(56)^...` (and the same for `resolved_at`) |
+| SLA clocks | `taskIN<incident ids>^sla.target=resolution^stage!=cancelled` |
+
+Things worth knowing, and worth saying in an interview:
+
+- `^` means AND, `^OR` means OR on one field, and **`^NQ` starts a new OR'd query**. That's how "assigned to us OR raised by us" fits in one call.
+- `sysparm_fields` asks only for the columns needed. Smaller, faster responses.
+- `sysparm_display_value=all` returns both the raw value (`"2"`, a sys_id, a UTC date) and the label (`"In Progress"`, `"Dev Patel"`). Raw values are for logic, labels are for the screen.
+- **Dot-walking:** `sla.duration` reads a field on the referenced SLA definition without a second call.
+- Dates come back in **UTC** as `2026-12-10 09:00:00`, so the code adds a `Z` before parsing.
+- Results come in pages of up to 1,000 (`sysparm_limit`, `sysparm_offset`). The code follows the pages.
+- SLA ids are sent in batches of 80 to keep URLs short.
+- **Several SLAs can apply to one incident** (a developer instance has its own demo SLAs). The code keeps the one closest to breaching.
+- A **paused** clock's `planned_end_time` isn't meaningful until it resumes, so time left comes from `percentage` instead.
+
+### Step 5: Keep the demo working when ServiceNow isn't
+
+- **Caching:** the function sets `Cache-Control: s-maxage=300`, so Vercel's CDN reuses one answer for 5 minutes. This protects the instance and makes the page fast.
+- **Clear errors:** a sleeping PDI answers with an HTML page instead of JSON, a wrong password gives 401. The function turns each into a plain message.
+- **Fallback:** the page tries `/api/incidents` for up to 10 seconds. If it fails, it draws the generated sample data and shows the reason in the header. `?data=sample` forces sample mode.
+- **Same shape for both:** the API returns incidents in the exact shape the sample generator produces, so `render()`, the charts and the digest didn't change. Only the data source did.
+
+### Step 6: Test without an instance
+
+[`tests/servicenow.test.js`](../tests/servicenow.test.js) gives the code a **fake `fetch`** that answers like ServiceNow would. Run `node --test`. It checks picking the closest SLA, paused clocks, created-by-us, priority 5 shown as P4, a sleeping instance and a bad password.
+
+**Interview line:** *"The integration is read-only, least-privilege, cached, and degrades to sample data, so the demo works even when my developer instance is asleep. In a customer deployment I'd swap Basic auth for OAuth and the CDN cache for a scheduled sync into a store, as in the PRD."*
+
+---
+
 ## How to change something yourself
 
 1. Edit `index.html` (for example, change a colour variable at the top of `<style>` or add a ticket title to `DESC`).
@@ -148,6 +214,8 @@ Change the repo's visibility to Public in GitHub settings so recruiters can read
 ## Questions you might get in an interview
 
 - **"Why not build it in ServiceNow directly?"** You could: Performance Analytics for the charts plus a Flow Designer scheduled email for the digest. The PRD lists this as an open question. An external app was chosen for the prototype because it's faster to iterate on and easier to share.
-- **"How would the real version get its data?"** Poll the ServiceNow Table API (`/api/now/table/incident` and `/task_sla`) every 10 minutes with a read-only integration user, filtered on `assignment_group` and `sys_updated_on`.
+- **"Does it work with real ServiceNow?"** Yes. It reads a live developer instance through the Table API (`incident`, `task_sla`, `sys_user_group`, `sys_user_grmember`) with a read-only integration user. The credentials stay in a serverless function.
+- **"What would you change for a real customer?"** OAuth instead of Basic auth, a scheduled sync into a database filtered on `sys_updated_on` instead of a 5-minute cache, and paging for large volumes. Possibly build it natively with Performance Analytics instead.
+- **"Why not call ServiceNow from the browser?"** The password would be visible to anyone, and the browser would be blocked by CORS anyway.
 - **"Why sort by SLA time left instead of priority?"** Because a P3 that breaches in 20 minutes needs attention before a P2 with 3 days left. Priority sets the SLA; time left sets the order of work.
 - **"How do you know it worked?"** North star: SLA breach rate down 30% in 90 days, with digest open rate and weekly active users as adoption signals.
