@@ -1,8 +1,8 @@
 # ITSM incident tracker: a PM / FDE case study
 
-A product spec and clickable prototype for a ServiceNow incident tracker. It gives a product team split into **P.O, P.M and Tech** sub-groups one place to see every incident assigned to them or raised by them, **ranked by how close each one is to breaching its SLA**.
+A product spec and working dashboard for a ServiceNow incident tracker, connected to a live ServiceNow instance through the REST Table API. It gives a product team split into **P.O, P.M and Tech** sub-groups one place to see every incident assigned to them or raised by them, **ranked by how close each one is to breaching its SLA**.
 
-**Live prototype:** [itsm-incident-tracker.vercel.app](https://itsm-incident-tracker.vercel.app/)  ·  **Full PRD:** [docs/PRD.md](docs/PRD.md)  ·  **How it was built:** [docs/HOW_IT_WAS_BUILT.md](docs/HOW_IT_WAS_BUILT.md)
+**Live app:** [itsm-incident-tracker.vercel.app](https://itsm-incident-tracker.vercel.app/)  ·  **Full PRD:** [docs/PRD.md](docs/PRD.md)  ·  **How it was built:** [docs/HOW_IT_WAS_BUILT.md](docs/HOW_IT_WAS_BUILT.md)  ·  **ServiceNow setup:** [docs/SERVICENOW_SETUP.md](docs/SERVICENOW_SETUP.md)
 
 ![Dashboard, overall view](docs/images/dashboard-overall.png)
 
@@ -58,7 +58,22 @@ Click any row in the prototype to see its fields as they map to ServiceNow:
 
 ![Architecture](docs/images/architecture.png)
 
-A sync job polls the ServiceNow Table API every 10 minutes for the 3 groups and the roster. The dashboard and the Monday 08:00 digest job both read from the tracker's store. The same design could also be built natively in ServiceNow with Performance Analytics and a Flow Designer scheduled email.
+The PRD's target design: a sync job polls the ServiceNow Table API every 10 minutes for the 3 groups and the roster, and the dashboard and the Monday 08:00 digest job both read from the tracker's store. The same design could also be built natively in ServiceNow with Performance Analytics and a Flow Designer scheduled email.
+
+### What runs today
+
+```
+Browser ──GET /api/incidents──▶ Vercel serverless function ──REST Table API──▶ ServiceNow developer instance
+(index.html)                    (api/incidents.js)              read-only user     incident, task_sla,
+                                credentials in env vars         Basic auth         sys_user_group, sys_user_grmember
+```
+
+- **Live ServiceNow data.** A Vercel function queries `sys_user_group`, `sys_user_grmember`, `incident` and `task_sla`, and returns the shape the dashboard draws. SLA time left comes from `task_sla.planned_end_time`.
+- **Credentials never reach the browser.** The instance name and the integration user's password are Vercel environment variables. The integration user is API-only and holds `snc_read_only`.
+- **Caching instead of a sync job.** Vercel's CDN caches the API response for 5 minutes, so traffic to the dashboard doesn't become traffic to ServiceNow.
+- **Graceful fallback.** If ServiceNow isn't configured, is asleep, or rejects the login, the page shows generated sample data and says why in the header. The public demo never breaks.
+- **Realistic instance data.** [`servicenow/seed-pdi.js`](servicenow/seed-pdi.js), a ServiceNow background script, creates the groups, roster, retroactive-start SLA definitions, ~70 open and ~140 resolved incidents, and the read-only integration user.
+- **Tested without an instance.** `node --test` checks the ServiceNow-to-dashboard mapping against a fake instance (SLA selection, paused clocks, created-by-us, sleeping instance, bad password).
 
 ## Success metrics
 
@@ -66,6 +81,8 @@ North star: **SLA breach rate down 30%** within 90 days. Supporting: median time
 
 ## Running it
 
-The prototype is a single static file with no build step. Open `index.html` in a browser, or deploy the repo to Vercel or GitHub Pages as is.
+- **Live data:** follow [docs/SERVICENOW_SETUP.md](docs/SERVICENOW_SETUP.md) to get a free ServiceNow developer instance, seed it, and add 3 environment variables in Vercel.
+- **Sample data:** open `index.html` in a browser, or add `?data=sample` to the live URL. No build step.
+- **Tests:** `node --test`
 
-All people, tickets and numbers are fictional sample data generated in the page.
+All people and tickets are fictional, whether generated in the page or created in the developer instance by the seed script.
