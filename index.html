@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Incident tracker prototype</title>
+<meta name="claude:search" content="A clickable prototype of a ServiceNow incident tracker for a product team split into PO, PM and Tech sub-groups. Switch between sub-groups, toggle incidents assigned to the team or created by it, read charts of SLA health, volume and ageing, and sort a ticket table by SLA time left. A second view previews the weekly digest email. Looks like an ITSM operations dashboard with a sky-blue header band.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: an operations dashboard a product team checks daily
+   IDEA a ServiceNow queue re-cut by SLA clock: the next breach is always on top
+   PICTURE SLA health bar and load-by-group chart in the first screen, then the queue itself
+   COLOUR sky field header, white ground, ink navy, red for breached, orange for at risk
+   TYPE Outfit 600 display + Inter text
+   LAYOUT band with tabs, scope and KPIs; 2x2 chart grid; full-width table; stacked on phones */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1726);--ink:light-dark(#10223a,#e6eff7);--mut:light-dark(#4f6378,#9db1c4);--sky:light-dark(#4fb3e8,#123a5c);--skyink:light-dark(#10223a,#e6eff7);--line:light-dark(#d9e4ec,#22384f);--panel:light-dark(#f2f7fb,#102338);--br:light-dark(#d1352a,#ff6f61);--rk:light-dark(#e86a10,#ff9a4d);--ok:light-dark(#1f7fc0,#5bb8ec);--pz:light-dark(#8797a9,#6d8197);--p1:light-dark(#10223a,#e6eff7);--p2:light-dark(#2c5a85,#9cc9ea);--p3:light-dark(#5d9ccb,#5d9ccb);--p4:light-dark(#b3d7ee,#2c5a85);--card:light-dark(#ffffff,#0f2033)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Outfit,Inter,sans-serif;letter-spacing:-.01em;margin:0}
+button,select,input{font:inherit;color:inherit}
+.wrap{max-width:1240px;margin:0 auto;padding:0 max(3vw,16px)}
+.band{background:var(--sky);color:var(--skyink);padding:18px 0 22px}
+.top{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+.brand h1{font-size:clamp(24px,3vw,32px);line-height:1.05}
+.brand p{margin:2px 0 0;font-size:13px;opacity:.85}
+.views{display:flex;gap:4px;background:color-mix(in srgb,var(--skyink) 12%,transparent);padding:4px;border-radius:10px}
+.views a{padding:8px 14px;border-radius:7px;text-decoration:none;color:inherit;font-weight:600;font-size:14px}
+.views a.on{background:var(--bg);color:var(--ink)}
+.ctrl{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-top:18px}
+.tabs{display:flex;flex-wrap:wrap;gap:6px}
+.tabs a{display:flex;gap:8px;align-items:center;padding:9px 14px;min-height:44px;border-radius:9px;text-decoration:none;color:inherit;font-weight:600;border:1px solid color-mix(in srgb,var(--skyink) 30%,transparent)}
+.tabs a.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tabs small{font-weight:500;opacity:.75}
+.seg{display:flex;border:1px solid color-mix(in srgb,var(--skyink) 35%,transparent);border-radius:9px;overflow:hidden}
+.seg button{border:0;background:none;padding:9px 14px;min-height:44px;cursor:pointer;font-weight:600}
+.seg button.on{background:var(--bg);color:var(--ink)}
+button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--ok);outline-offset:2px}
+.find{font-size:clamp(20px,2.4vw,26px);margin:22px 0 14px;line-height:1.2;text-wrap:balance}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(10em,1fr));gap:10px}
+.kpi{background:var(--bg);color:var(--ink);border-radius:10px;padding:12px 14px}
+.kpi b{display:block;font:600 clamp(26px,3vw,34px)/1.1 Outfit,sans-serif;font-variant-numeric:tabular-nums}
+.kpi span{font-size:13px;color:var(--mut)}
+.kpi.br b{color:var(--br)}.kpi.rk b{color:var(--rk)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:22px 0}
+.panel{border:1px solid var(--line);border-radius:12px;padding:16px;background:var(--card)}
+.panel h3{font-size:17px;margin-bottom:2px}
+.panel .sub{font-size:13px;color:var(--mut);margin:0 0 12px}
+.rows{display:grid;gap:9px}
+.row{display:grid;grid-template-columns:8.5em minmax(0,1fr) 2.5em;gap:10px;align-items:center;font-size:13px}
+.row .lab{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .n{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.stackbar{display:flex;height:18px;border-radius:4px;overflow:hidden;background:var(--panel)}
+.stackbar i{display:block;height:100%}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12.5px;color:var(--mut);margin-top:12px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.health{display:flex;height:44px;border-radius:8px;overflow:hidden;margin:6px 0 14px}
+.health div{display:flex;align-items:center;justify-content:center;color:#fff;font-weight:600;font-size:14px;white-space:nowrap}
+.hl{display:grid;grid-template-columns:repeat(auto-fit,minmax(5.2em,1fr));gap:8px}
+.hl div{font-size:13px;color:var(--mut)}.hl b{display:block;font:600 22px Outfit,sans-serif;color:var(--ink)}
+.fig{position:relative;height:200px}.fig svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{font:12px Inter,sans-serif;fill:var(--mut)}
+.qhead{display:flex;flex-wrap:wrap;gap:10px;align-items:end;justify-content:space-between;margin:8px 0 12px}
+.qhead h2{font-size:24px}
+.filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.filters input,.filters select{font-size:16px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);min-height:44px}
+.chips{display:flex;gap:4px;flex-wrap:wrap}
+.chips button{border:1px solid var(--line);background:var(--bg);border-radius:20px;padding:6px 12px;min-height:38px;cursor:pointer;font-size:13px;font-weight:500}
+.chips button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-weight:600;font-size:12.5px;color:var(--mut);padding:8px;border-bottom:2px solid var(--line);white-space:nowrap}
+th.s{cursor:pointer;user-select:none}th.s:hover{color:var(--ink)}
+td{padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+tbody tr{cursor:pointer}tbody tr:hover{background:var(--panel)}
+.num{font-weight:600;color:var(--ok);white-space:nowrap}
+.pri{display:inline-block;font-weight:600;font-size:12px;padding:2px 7px;border-radius:5px;white-space:nowrap}
+.pri1{background:var(--p1);color:var(--bg)}.pri2{background:var(--p2);color:var(--bg)}.pri3{background:var(--p3);color:#fff}.pri4{background:var(--p4);color:var(--ink)}
+.una{color:var(--br);font-weight:600}
+.sla{white-space:nowrap;font-weight:600;font-variant-numeric:tabular-nums}
+.sla.breached{color:var(--br)}.sla.risk{color:var(--rk)}.sla.ok{color:var(--ok)}.sla.paused,.sla.none{color:var(--pz)}
+.meter{height:4px;border-radius:2px;background:var(--panel);margin-top:5px;width:8em}
+.meter i{display:block;height:100%;border-radius:2px}
+.dim{color:var(--mut);font-size:12.5px}
+.empty{padding:28px;text-align:center;color:var(--mut)}
+.note{font-size:12.5px;color:var(--mut);margin:14px 0 40px}
+.drawer{position:fixed;top:0;right:0;height:100%;width:min(420px,100%);background:var(--bg);border-left:1px solid var(--line);box-shadow:-8px 0 24px rgb(0 0 0/.12);transform:translateX(105%);transition:transform .2s;z-index:10;overflow-y:auto;padding:20px}
+.drawer.open{transform:none}
+.drawer h3{font-size:20px;margin:4px 0 14px;line-height:1.25}
+.drawer dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 14px;font-size:14px;margin:0}
+.drawer dt{color:var(--mut);font-family:ui-monospace,Menlo,monospace;font-size:12.5px;padding-top:2px}
+.drawer dd{margin:0}
+.x{float:right;border:1px solid var(--line);background:var(--bg);border-radius:8px;min-width:44px;min-height:44px;cursor:pointer;font-size:18px}
+.btn{display:inline-block;margin-top:18px;background:var(--ink);color:var(--bg);padding:11px 16px;border-radius:8px;text-decoration:none;font-weight:600}
+.mail{max-width:760px;margin:24px auto 40px;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--card)}
+.mhead{padding:14px 18px;border-bottom:1px solid var(--line);font-size:14px;display:grid;gap:3px;background:var(--panel)}
+.mhead b{display:inline-block;width:4.5em;color:var(--mut);font-weight:500}
+.mbody{padding:20px 18px}
+.mbody h2{font-size:22px;margin-bottom:6px}
+.mbody h4{font:600 16px Outfit,sans-serif;margin:22px 0 8px}
+.yours{border:1px solid var(--rk);background:color-mix(in srgb,var(--rk) 8%,transparent);border-radius:8px;padding:10px 14px;font-size:14px}
+tr.me td{background:color-mix(in srgb,var(--ok) 10%,transparent);font-weight:500}
+.mtable td,.mtable th{padding:7px 6px}
+.mtable tbody tr{cursor:default}
+.pv{display:flex;gap:10px;align-items:center;flex-wrap:wrap;max-width:760px;margin:20px auto 0}
+.pv select{font-size:16px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);min-height:44px}
+@media(max-width:820px){.grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 4px;text-align:right}.stack td::before{content:attr(data-l);color:var(--mut);text-align:left;flex:none}.row{grid-template-columns:6.5em minmax(0,1fr) 2em}}
+@media(prefers-reduced-motion:reduce){.drawer{transition:none}}
+</style>
+</head>
+<body>
+<header class="band">
+  <div class="wrap">
+    <div class="top">
+      <div class="brand"><h1>Incident tracker</h1><p>Product &amp; Engineering · ServiceNow incidents · data as of Thu 10 Dec 2026, 09:00</p></div>
+      <nav class="views" aria-label="Views"><a href="#overall" id="vDash">Dashboard</a><a href="#digest" id="vDigest">Weekly digest</a></nav>
+    </div>
+    <div id="dashCtrl">
+      <div class="ctrl">
+        <nav class="tabs" id="tabs" aria-label="Sub-groups"></nav>
+        <div class="seg" role="group" aria-label="Scope"><button id="scA" class="on">Assigned to us</button><button id="scC">Created by us</button></div>
+      </div>
+      <h2 class="find" id="find"></h2>
+      <div class="kpis" id="kpis"></div>
+    </div>
+  </div>
+</header>
+<main class="wrap" id="dash">
+  <section class="grid">
+    <div class="panel"><h3>SLA health of open incidents</h3><p class="sub">Resolution SLA from task_sla, as of now</p><div class="health" id="health"></div><div class="hl" id="hl"></div></div>
+    <div class="panel"><h3 id="loadT">Open incidents by sub-group</h3><p class="sub" id="loadS">Stacked by priority</p><div class="rows" id="load"></div><div class="legend"><span><i style="background:var(--p1)"></i>P1 Critical</span><span><i style="background:var(--p2)"></i>P2 High</span><span><i style="background:var(--p3)"></i>P3 Moderate</span><span><i style="background:var(--p4)"></i>P4 Low</span></div></div>
+    <div class="panel"><h3>Opened vs resolved, last 8 weeks</h3><p class="sub" id="trendS"></p><div class="fig" id="trend"></div><div class="legend"><span><i style="background:var(--br)"></i>Opened</span><span><i style="background:var(--ok)"></i>Resolved</span></div></div>
+    <div class="panel"><h3>Age of open incidents</h3><p class="sub">Time since opened_at</p><div class="rows" id="age"></div></div>
+  </section>
+  <section>
+    <div class="qhead"><div><h2>Queue, next breach first</h2><span class="dim" id="qcount"></span></div>
+      <div class="filters"><input id="q" type="search" placeholder="Search number or text" aria-label="Search"><select id="who" aria-label="Person"></select><div class="chips" id="chips"></div></div></div>
+    <div class="scroll"><table class="stack"><thead><tr id="th"></tr></thead><tbody id="tb"></tbody></table></div>
+    <p class="note">Sample data for a fictional team. Click a row to see its ServiceNow fields. Created-by-us counts anyone in the team roster as caller_id or opened_by.</p>
+  </section>
+</main>
+<main class="wrap" id="digest" hidden>
+  <div class="pv"><label for="rcpt"><b>Preview as</b></label><select id="rcpt"></select><span class="dim">Next send: Mon 14 Dec 2026, 08:00 to every team member</span></div>
+  <article class="mail">
+    <div class="mhead"><div><b>From</b>Incident tracker &lt;itsm-tracker@example.com&gt;</div><div><b>To</b><span id="mTo"></span></div><div><b>Subject</b><strong id="mSub"></strong></div></div>
+    <div class="mbody" id="mBody"></div>
+  </article>
+</main>
+<aside class="drawer" id="drawer" aria-label="Incident detail"></aside>
+<script>
+{
+const NOW=new Date(2026,11,10,9,0);
+let seed=20261210;const r=()=>(seed=seed*16807%2147483647)/2147483647;const pick=a=>a[Math.floor(r()*a.length)];
+const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const G={po:{k:'po',label:'P.O',ag:'PRD-PO-Support',m:['Omar Haddad','Aisha Verma','Tom Becker']},pm:{k:'pm',label:'P.M',ag:'PRD-PM-Support',m:['Priya Nair','Jonas Weber','Mei Lin']},tech:{k:'tech',label:'Tech',ag:'PRD-TECH-L2',m:['Lena Fischer','Dev Patel','Carlos Ruiz','Sana Iqbal','Ravi Menon','Hannah Cole']}};
+const KEYS=['po','pm','tech'];const groupOf={};KEYS.forEach(k=>G[k].m.forEach(n=>groupOf[n]=k));
+const ROSTER=KEYS.flatMap(k=>G[k].m);
+const CALLERS=['Maria Santos','James Okafor','Elif Yilmaz','Noah Schmidt','Grace Kim','Arjun Rao','Chloe Martin','Ben Adeyemi','Sofia Rossi','Liam Murphy','Yuki Tanaka','Fatima Zahra'];
+const AGENTS=['Service Desk Bot','Kevin Doyle (Service Desk)','Ana Lopez (Service Desk)'];
+const DESC={po:['Checkout promo code rejected for EU customers','Access request stuck: supplier portal role','Order history missing for migrated accounts','Wrong VAT shown on invoice PDF','Loyalty points not credited after return','Catalogue shows retired SKUs','Customer cannot update delivery address','Bulk upload template rejects valid CSV','Refund status hidden from support agents','Search fails for accented customer names','Duplicate emails on order dispatch','Subscription renewal date off by one day','Gift card balance not displayed','Store locator lists closed stores'],
+pm:['Release 4.12 feature flag left on in prod','Analytics dashboard missing yesterday','Roadmap tool SSO login loop','Customer survey link returns 404','A/B test traffic split uneven','In-app banner shown to wrong segment','Pricing page shows old plan names','Feedback widget not loading on Safari','Monthly KPI export failing'],
+tech:['Payment API 502 errors spike','Order service latency above 2s','Nightly inventory sync job failed','Kafka consumer lag on order-events','Android 15 app crash on login','Search index not refreshing','Memory leak in pricing service pod','TLS certificate expiring on api-gw-02','Cron job duplicates shipment records','Image CDN serving stale assets','Password reset emails delayed','DB connection pool exhausted on checkout','Feature toggle service timeout','Webhook retries flooding partner endpoint','Session timeout too short after deploy','Invoice PDF fails for large orders','Rate limiter blocks internal batch jobs','Logs missing from staging cluster','iOS push notifications not delivered','GraphQL returns null for variants','Cart totals rounding error','Health check flapping on auth-svc','Reporting DB replica disk at 90%','Address autocomplete quota exceeded','Deploy pipeline stuck at approval','Unexpected 401 for service accounts','Batch email job sends twice','Redis eviction causing cart loss','Delivery slot picker timezone bug','Broken links in order confirmation','Feature flag SDK version mismatch']};
+const ELSE=[['Network Ops','VPN drops for product team in Pune office'],['IAM','Jira admin role not provisioned for new PO'],['Service Desk','Laptop replacement for new engineer'],['Database Ops','Read replica request for analytics'],['Cloud Platform','Staging cluster autoscaling not working'],['Security Ops','Suspicious email reported by PM team'],['SAP Basis','Invoice posting to SAP failing'],['Data Platform','Snowflake warehouse suspended unexpectedly'],['Network Ops','Firewall rule for partner webhook IPs'],['IAM','MFA reset for contractor account'],['Cloud Platform','GPU node quota increase'],['Facilities IT','Meeting room display not working'],['Data Platform','Airflow DAG for orders backfill failing'],['Security Ops','Pen test finding: open storage bucket'],['Service Desk','Outlook calendar sync issue'],['Database Ops','Slow queries on orders DB after patch']];
+const EXT=['Rahul Gupta','Sarah Neumann','Ivan Petrov','Olivia Brown','',''];
+const DUR={1:4,2:24,3:120,4:240};const PNAME={1:'1 - Critical',2:'2 - High',3:'3 - Moderate',4:'4 - Low'};
+const INC=[];let nseq=13184;
+function add(o){const dur=DUR[o.p];let frac=o.frac,paused=o.state==='On Hold';const hasSla=!(o.p===4&&r()<.15);const left=hasSla?dur*(1-frac):null;let ageH=dur*Math.min(frac,1.6)+(paused?24+r()*200:0)+(o.extra||0);
+nseq+=3+Math.floor(r()*9);const opened=new Date(NOW-ageH*36e5);
+INC.push({...o,num:'INC00'+nseq,dur,sla:hasSla?`P${o.p} resolution ${dur<24?dur+'h':dur/24+'d'}`:null,left,paused,opened,ageH,end:hasSla?new Date(+NOW+left*36e5):null,pct:hasSla?Math.round(frac*100):null});}
+const PW={po:[.03,.2,.52,.25],pm:[.02,.18,.5,.3],tech:[.08,.3,.45,.17]};
+const pickP=k=>{let x=r(),c=0;for(let i=0;i<4;i++){c+=PW[k][i];if(x<c)return i+1}return 4};
+KEYS.forEach(k=>DESC[k].forEach(d=>{const p=pickP(k);const st=r();const state=st<.14?'New':st<.8?'In Progress':'On Hold';const una=state==='New'?r()<.6:r()<.04;const byUs=r()<.22;const op=byUs?pick(ROSTER.filter(n=>n!==undefined)):pick(AGENTS);
+add({desc:d,p,state,grp:k,ag:G[k].ag,to:una?'':pick(G[k].m),caller:byUs?op:pick(CALLERS),by:op,cg:byUs?groupOf[op]:null,frac:state==='On Hold'?.25+r()*.6:r()<.14?1+r()*.4:r()*.97});}));
+ELSE.forEach(([ag,d])=>{const op=pick(ROSTER);const st=r();add({desc:d,p:r()<.15?2:r()<.6?3:4,state:st<.2?'New':st<.65?'In Progress':'On Hold',grp:null,ag,to:pick(EXT),caller:op,by:op,cg:groupOf[op],frac:r()*1.5,extra:r()*240});});
+const STATUS=i=>i.left===null?'none':i.left<0?'breached':i.paused?'paused':i.left<.25*i.dur?'risk':'ok';
+const SNAME={breached:'Breached',risk:'At risk',ok:'On track',paused:'Paused',none:'No SLA'};
+const SCOL={breached:'var(--br)',risk:'var(--rk)',ok:'var(--ok)',paused:'var(--pz)',none:'var(--line)'};
+const WEEKS=['19 Oct','26 Oct','2 Nov','9 Nov','16 Nov','23 Nov','30 Nov','7 Dec'];
+const TR={a:{},c:{}};KEYS.forEach((k,j)=>{const b=[6,4,14][j];TR.a[k]={o:WEEKS.map((_,i)=>Math.round(b*(.8+r()*.5)+i*.25*(j===2))),r:WEEKS.map(()=>Math.round(b*(.75+r()*.45)))};const c=[3,2,3][j];TR.c[k]={o:WEEKS.map(()=>Math.round(c*(.6+r()*.8))),r:WEEKS.map(()=>Math.round(c*(.4+r()*.7)))};});
+const COMP={a:{po:91,pm:95,tech:83,overall:87},c:{po:76,pm:81,tech:72,overall:75}};
+const fmtD=d=>d.toLocaleDateString('en-GB',{day:'numeric',month:'short'})+', '+d.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
+const span=h=>{const a=Math.abs(h);if(a<1)return Math.round(a*60)+'m';if(a<48){const hh=Math.floor(a),mm=Math.round((a-hh)*60);return hh+'h'+(mm?' '+mm+'m':'')}const dd=Math.floor(a/24),hh=Math.round(a%24);return dd+'d'+(hh?' '+hh+'h':'')};
+const leftTxt=i=>i.left===null?'No SLA':i.left<0?'Breached '+span(i.left)+' ago':span(i.left)+(i.paused?' (paused)':' left');
+const S={tab:'overall',scope:'a',q:'',who:'',st:'all',sort:'sla',dir:1};
+const $=id=>document.getElementById(id);
+const scoped=()=>INC.filter(i=>S.scope==='a'?(i.grp&&(S.tab==='overall'||i.grp===S.tab)):(i.cg&&(S.tab==='overall'||i.cg===S.tab)));
+const slaKey=i=>i.left===null?1e9:i.left;
+function tabs(){const n=k=>INC.filter(i=>S.scope==='a'?(i.grp&&(k==='overall'||i.grp===k)):(i.cg&&(k==='overall'||i.cg===k))).length;
+$('tabs').innerHTML=[['overall','Overall'],...KEYS.map(k=>[k,G[k].label])].map(([k,l])=>`<a href="#${k}" class="${S.tab===k?'on':''}">${l} <small>${n(k)}</small></a>`).join('');}
+function kpis(L){const br=L.filter(i=>STATUS(i)==='breached').length,d24=L.filter(i=>!i.paused&&i.left!==null&&i.left>=0&&i.left<24).length,una=L.filter(i=>!i.to).length;
+const keys=S.tab==='overall'?KEYS:[S.tab];const o=keys.reduce((s,k)=>s+TR[S.scope][k].o[7],0),rs=keys.reduce((s,k)=>s+TR[S.scope][k].r[7],0);
+const where=S.tab==='overall'?'across P.O, P.M and Tech':'in '+G[S.tab].label;
+$('find').textContent=br||d24?`${br} incident${br===1?' has':'s have'} breached and ${d24} more breach${d24===1?'es':''} within 24 hours ${where}`:`No incidents at risk ${where} right now`;
+$('kpis').innerHTML=[['',L.length,`Open · ${o} opened, ${rs} resolved this week`],['br',br,'Breached SLA'],['rk',d24,'Breach within 24h'],[una?'rk':'',una,'Unassigned (assigned_to empty)'],['',COMP[S.scope][S.tab]+'%','SLA met, last 30 days']].map(([c,v,t])=>`<div class="kpi ${c}"><b>${v}</b><span>${t}</span></div>`).join('');}
+function health(L){const c={breached:0,risk:0,ok:0,paused:0,none:0};L.forEach(i=>c[STATUS(i)]++);const t=L.length||1;
+$('health').innerHTML=Object.keys(c).filter(k=>c[k]).map(k=>`<div style="flex:${c[k]};background:${SCOL[k]}${k==='none'?';color:var(--mut)':''}" title="${SNAME[k]}: ${c[k]}">${c[k]/t>.08?c[k]:''}</div>`).join('')||'<div style="flex:1;background:var(--panel);color:var(--mut)">No open incidents</div>';
+$('hl').innerHTML=Object.keys(c).map(k=>`<div><b style="color:${k==='none'?'var(--mut)':SCOL[k]}">${c[k]}</b>${SNAME[k]}</div>`).join('');}
+function load(L){let rows;if(S.tab==='overall'){$('loadT').textContent='Open incidents by sub-group';rows=KEYS.map(k=>[G[k].label,L.filter(i=>(S.scope==='a'?i.grp:i.cg)===k)]);}
+else if(S.scope==='a'){$('loadT').textContent='Open incidents by assignee';rows=[...G[S.tab].m,''].map(n=>[n||'Unassigned',L.filter(i=>i.to===n)]).filter(x=>x[1].length);}
+else{$('loadT').textContent='Open incidents by owning group';const ags=[...new Set(L.map(i=>i.ag))];rows=ags.map(a=>[a,L.filter(i=>i.ag===a)]).sort((a,b)=>b[1].length-a[1].length);}
+const mx=Math.max(1,...rows.map(x=>x[1].length));
+$('load').innerHTML=rows.map(([l,a])=>`<div class="row"><span class="lab" title="${esc(l)}">${esc(l)}</span><div class="stackbar" style="width:${a.length/mx*100}%;background:none">${[1,2,3,4].map(p=>{const n=a.filter(i=>i.p===p).length;return n?`<i style="flex:${n};background:var(--p${p})" title="P${p}: ${n}"></i>`:''}).join('')}</div><span class="n">${a.length}</span></div>`).join('')||'<div class="empty">Nothing open</div>';}
+function age(L){const B=[['Under 1 day',0,24],['1 to 3 days',24,72],['3 to 7 days',72,168],['7 to 14 days',168,336],['Over 14 days',336,1e9]];const n=B.map(b=>L.filter(i=>i.ageH>=b[1]&&i.ageH<b[2]).length);const mx=Math.max(1,...n);
+$('age').innerHTML=B.map((b,j)=>`<div class="row"><span class="lab">${b[0]}</span><div class="stackbar" style="width:${n[j]/mx*100}%"><i style="flex:1;background:${j>=3?'var(--rk)':'var(--p3)'}"></i></div><span class="n">${n[j]}</span></div>`).join('');}
+const tEl=$('trend');
+function drawTrend(){const keys=S.tab==='overall'?KEYS:[S.tab];const o=WEEKS.map((_,i)=>keys.reduce((s,k)=>s+TR[S.scope][k].o[i],0)),rs=WEEKS.map((_,i)=>keys.reduce((s,k)=>s+TR[S.scope][k].r[i],0));
+const no=o.reduce((a,b)=>a+b,0),nr=rs.reduce((a,b)=>a+b,0);$('trendS').textContent=`${no} opened, ${nr} resolved: backlog ${no>nr?'grew by '+(no-nr):'shrank by '+(nr-no)}`;
+const W=tEl.clientWidth,H=tEl.clientHeight,ml=30,mr=26,mt=10,mb=24;if(!W)return;const mx=Math.ceil(Math.max(...o,...rs)/10)*10||10;const X=i=>ml+i*(W-ml-mr)/7,Y=v=>mt+(H-mt-mb)*(1-v/mx);
+const ticks=[0,mx/2,mx];const line=(a,c)=>`<path d="${a.map((v,i)=>(i?'L':'M')+X(i).toFixed(1)+' '+Y(v).toFixed(1)).join('')}" fill="none" stroke="${c}" stroke-width="2.5"/>`+a.map((v,i)=>`<circle cx="${X(i)}" cy="${Y(v)}" r="3" fill="${c}"><title>${WEEKS[i]}: ${v}</title></circle>`).join('');
+tEl.innerHTML=`<svg>${ticks.map(t=>`<line x1="${ml}" x2="${W-mr}" y1="${Y(t)}" y2="${Y(t)}" stroke="var(--line)"/><text x="${ml-6}" y="${Y(t)+4}" text-anchor="end">${t}</text>`).join('')}${WEEKS.map((w,i)=>(W<520&&i%2)?'':`<text x="${X(i)}" y="${H-6}" text-anchor="middle">${w}</text>`).join('')}${line(o,'var(--br)')}${line(rs,'var(--ok)')}</svg>`;}
+const trendRO=new ResizeObserver(drawTrend);trendRO.observe(tEl);
+const COLS=[['num','Number'],['desc','Short description'],['p','Priority'],['state','State'],['ag','Assignment group'],['to','Assigned to'],['caller','Caller'],['sla','SLA time left']];
+function table(L){const q=S.q.toLowerCase();let R=L.filter(i=>(!q||(i.num+' '+i.desc).toLowerCase().includes(q))&&(!S.who||i.to===S.who||i.caller===S.who||i.by===S.who)&&(S.st==='all'||STATUS(i)===S.st));
+const kf=S.sort==='sla'?slaKey:i=>i[S.sort]||'~';R.sort((a,b)=>{const x=kf(a),y=kf(b);return (x<y?-1:x>y?1:0)*S.dir||slaKey(a)-slaKey(b)});
+$('th').innerHTML=COLS.map(([k,l])=>`<th class="s" data-k="${k}" aria-sort="${S.sort===k?(S.dir>0?'ascending':'descending'):'none'}">${l}${S.sort===k?(S.dir>0?' ↑':' ↓'):''}</th>`).join('');
+$('qcount').textContent=`${R.length} of ${L.length} open incidents, sorted by ${COLS.find(c=>c[0]===S.sort)[1].toLowerCase()}`;
+$('tb').innerHTML=R.map(i=>{const st=STATUS(i);return `<tr data-n="${i.num}" tabindex="0"><td data-l="Number" class="num">${i.num}</td><td data-l="Description">${esc(i.desc)}</td><td data-l="Priority"><span class="pri pri${i.p}">P${i.p}</span></td><td data-l="State">${i.state}</td><td data-l="Group" class="dim">${esc(i.ag)}</td><td data-l="Assigned to">${i.to?esc(i.to):`<span class="${i.p<=2?'una':'dim'}">Unassigned</span>`}</td><td data-l="Caller">${esc(i.caller)}${i.cg?' <span class="dim">(team)</span>':''}</td><td data-l="SLA left"><div class="sla ${st}">${leftTxt(i)}</div>${i.pct!==null?`<div class="meter"><i style="width:${Math.min(100,i.pct)}%;background:${SCOL[st]}"></i></div>`:''}</td></tr>`}).join('')||`<tr><td colspan="8" class="empty">No incidents match these filters</td></tr>`;}
+function people(L){const s=[...new Set(L.flatMap(i=>[i.to,i.caller]).filter(Boolean))].sort();if(S.who&&!s.includes(S.who))S.who='';$('who').innerHTML=`<option value="">Anyone (assignee or caller)</option>`+s.map(n=>`<option ${n===S.who?'selected':''}>${esc(n)}</option>`).join('');}
+function chips(){$('chips').innerHTML=[['all','All'],['breached','Breached'],['risk','At risk'],['ok','On track'],['paused','Paused']].map(([k,l])=>`<button data-s="${k}" class="${S.st===k?'on':''}">${l}</button>`).join('');}
+function render(){const L=scoped();tabs();kpis(L);health(L);load(L);age(L);drawTrend();people(L);chips();table(L);}
+function drawer(n){const i=INC.find(x=>x.num===n);if(!i)return;const st=STATUS(i);
+const f=[['number',i.num],['priority',PNAME[i.p]],['state',i.state],['assignment_group',i.ag],['assigned_to',i.to||'(empty)'],['caller_id',i.caller],['opened_by',i.by],['opened_at',fmtD(i.opened)]];
+const s=i.sla?[['sla',i.sla],['stage',i.paused?'paused':'in_progress'],['planned_end_time',fmtD(i.end)],['percentage',i.pct+'%'],['has_breached',String(i.left<0)]]:[['sla','No active SLA']];
+$('drawer').innerHTML=`<button class="x" id="dx" aria-label="Close">×</button><span class="dim">incident</span><h3>${esc(i.desc)}</h3><div class="sla ${st}" style="font-size:18px;margin-bottom:16px">${leftTxt(i)}</div><dl>${f.map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl><p class="dim" style="margin:18px 0 6px">task_sla</p><dl>${s.map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl><a class="btn" href="https://example.service-now.com/incident.do?sysparm_query=number=${i.num}" target="_blank" rel="noopener">Open in ServiceNow</a><p class="dim">Link points to a sample instance.</p>`;
+$('drawer').classList.add('open');$('dx').onclick=()=>$('drawer').classList.remove('open');$('dx').focus();}
+function digest(){const who=$('rcpt').value;const L=INC.filter(i=>i.grp).sort((a,b)=>slaKey(a)-slaKey(b)||a.p-b.p);
+const br=L.filter(i=>STATUS(i)==='breached').length,wk=L.filter(i=>i.left!==null&&i.left>=0&&i.left<168).length;
+$('mTo').textContent=`${who} <${who.toLowerCase().replace(/ /g,'.')}@example.com> (one email per team member)`;
+$('mSub').textContent=`[Incident digest] ${L.length} open · ${br} breached · ${wk} breach this week · week of 14 Dec`;
+const mine=L.filter(i=>i.to===who);const ext=INC.filter(i=>i.cg&&!i.grp).sort((a,b)=>b.ageH-a.ageH).slice(0,10);
+const sum=KEYS.map(k=>{const a=L.filter(i=>i.grp===k);return `<tr><td>${G[k].label}</td><td>${a.length}</td><td>${a.filter(i=>STATUS(i)==='breached').length}</td><td>${a.filter(i=>i.left!==null&&i.left>=0&&i.left<168).length}</td><td>${COMP.a[k]}%</td></tr>`}).join('');
+const row=i=>`<tr class="${i.to===who?'me':''}"><td data-l="Number" class="num">${i.num}</td><td data-l="Description">${esc(i.desc)}</td><td data-l="Priority"><span class="pri pri${i.p}">P${i.p}</span></td><td data-l="Group">${G[i.grp].label}</td><td data-l="Assigned to">${i.to?esc(i.to):'<span class="una">Unassigned</span>'}</td><td data-l="Caller">${esc(i.caller)}</td><td data-l="SLA left" class="sla ${STATUS(i)}">${leftTxt(i)}</td></tr>`;
+$('mBody').innerHTML=`<h2>Good morning, ${esc(who.split(' ')[0])}</h2><p>The team has <b>${L.length}</b> unresolved incidents. <b style="color:var(--br)">${br}</b> have breached their SLA and <b>${wk}</b> more breach this week. The list below is ordered by SLA time left, so start at the top.</p>
+${mine.length?`<div class="yours"><b>Yours (${mine.length}):</b> ${mine.slice(0,4).map(i=>`${i.num} · ${esc(leftTxt(i))}`).join('; ')}${mine.length>4?'; and '+(mine.length-4)+' more, highlighted below':''}</div>`:`<div class="yours">Nothing is assigned to you this week.</div>`}
+<h4>By sub-group</h4><div class="scroll"><table class="mtable"><thead><tr><th>Sub-group</th><th>Open</th><th>Breached</th><th>Due in 7 days</th><th>SLA met, 30 days</th></tr></thead><tbody>${sum}</tbody></table></div>
+<h4>Unresolved incidents, by SLA time left</h4><div class="scroll"><table class="mtable stack"><thead><tr><th>Number</th><th>Short description</th><th>Pri</th><th>Group</th><th>Assigned to</th><th>Caller</th><th>SLA left</th></tr></thead><tbody>${L.map(row).join('')}</tbody></table></div>
+<h4>Raised by us, owned by other teams (oldest 10)</h4><div class="scroll"><table class="mtable stack"><thead><tr><th>Number</th><th>Short description</th><th>Owner group</th><th>Raised by</th><th>Age</th></tr></thead><tbody>${ext.map(i=>`<tr><td data-l="Number" class="num">${i.num}</td><td data-l="Description">${esc(i.desc)}</td><td data-l="Owner">${esc(i.ag)}</td><td data-l="Raised by">${esc(i.by)}</td><td data-l="Age" style="white-space:nowrap">${span(i.ageH)}</td></tr>`).join('')}</tbody></table></div>
+<p class="dim" style="margin-top:20px">Open the <a href="#overall">incident tracker</a> for charts and filters. Sent every Monday at 08:00. Manage digest preferences.</p>`;}
+$('rcpt').innerHTML=ROSTER.map(n=>`<option ${n==='Dev Patel'?'selected':''}>${n}</option>`).join('');
+$('rcpt').onchange=digest;
+function route(){const h=location.hash.slice(1);const dg=h==='digest';$('dash').hidden=dg;$('digest').hidden=!dg;$('dashCtrl').hidden=dg;$('vDash').className=dg?'':'on';$('vDigest').className=dg?'on':'';
+if(dg){digest();return}S.tab=['po','pm','tech'].includes(h)?h:'overall';$('vDash').href='#'+S.tab;render();}
+window.addEventListener('hashchange',route);
+$('scA').onclick=()=>{S.scope='a';$('scA').className='on';$('scC').className='';render()};
+$('scC').onclick=()=>{S.scope='c';$('scC').className='on';$('scA').className='';render()};
+$('q').oninput=e=>{S.q=e.target.value;table(scoped())};
+$('who').onchange=e=>{S.who=e.target.value;table(scoped())};
+$('chips').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.st=b.dataset.s;chips();table(scoped())};
+$('th').onclick=e=>{const t=e.target.closest('th');if(!t)return;const k=t.dataset.k;S.dir=S.sort===k?-S.dir:1;S.sort=k;table(scoped())};
+$('tb').onclick=e=>{const t=e.target.closest('tr[data-n]');if(t)drawer(t.dataset.n)};
+$('tb').onkeydown=e=>{const t=e.target.closest('tr[data-n]');if(t&&e.key==='Enter')drawer(t.dataset.n)};
+document.addEventListener('keydown',e=>{if(e.key==='Escape')$('drawer').classList.remove('open')});
+route();
+}
+</script>
+</body>
+</html>
